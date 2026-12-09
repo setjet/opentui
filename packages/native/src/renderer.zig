@@ -799,9 +799,7 @@ pub const CliRenderer = struct {
     }
 
     fn emitColor(self: *CliRenderer, writer: anytype, rgba: RGBA, is_background: bool) void {
-        const caps = self.terminal.getCapabilities();
-
-        if (ansi.intent(rgba) == .default) {
+        if (self.terminal.no_color or ansi.intent(rgba) == .default) {
             if (is_background) {
                 ansi.ANSI.bgDefaultOutput(writer) catch {};
             } else {
@@ -815,6 +813,7 @@ pub const CliRenderer = struct {
             return;
         }
 
+        const caps = self.terminal.getCapabilities();
         if (ansi.intent(rgba) == .indexed and caps.ansi256) {
             const index = ansi.slot(rgba);
             if (is_background) {

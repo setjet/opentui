@@ -2484,42 +2484,55 @@ test "renderer - hyperlink spanning multiple rows uses same id" {
     try std.testing.expectEqual(@as(usize, 1), count);
 }
 
-test "renderer - explicit default and indexed tags use ANSI default/indexed output" {
-    var pools = TestPools.init(std.testing.allocator);
-    defer pools.deinit();
+test "renderer - explicit default and indexed tags respect NO_COLOR" {
+    for ([_]?[]const u8{ null, "", "0" }) |no_color| {
+        var pools = TestPools.init(std.testing.allocator);
+        defer pools.deinit();
 
-    var test_cli_renderer = try TestRenderer.create(
-        std.testing.allocator,
-        4,
-        1,
-        &pools.graphemes,
-        &pools.links,
-    );
-    defer test_cli_renderer.deinit();
-    const cli_renderer = test_cli_renderer.renderer;
+        var test_cli_renderer = try TestRenderer.create(
+            std.testing.allocator,
+            4,
+            1,
+            &pools.graphemes,
+            &pools.links,
+        );
+        defer test_cli_renderer.deinit();
+        const cli_renderer = test_cli_renderer.renderer;
 
-    cli_renderer.terminal.caps.rgb = true;
-    cli_renderer.terminal.caps.ansi256 = true;
+        if (no_color) |value| {
+            try std.testing.expect(cli_renderer.setTerminalEnvVar("NO_COLOR", value));
+        }
+        const disabled = if (no_color) |value| value.len != 0 else false;
+        cli_renderer.terminal.caps.rgb = true;
+        cli_renderer.terminal.caps.ansi256 = true;
 
-    const next_buffer = cli_renderer.getNextBuffer();
-    next_buffer.set(0, 0, .{
-        .char = 'A',
-        .fg = ansi.defaultColor(255, 255, 255, 255),
-        .bg = ansi.rgbaFromFloats(0.0, 0.0, 0.0, 1.0),
-        .attributes = 0,
-    });
-    next_buffer.set(1, 0, .{
-        .char = 'B',
-        .fg = ansi.indexedColor(6, 51, 179, 230),
-        .bg = ansi.rgbaFromFloats(0.0, 0.0, 0.0, 1.0),
-        .attributes = 0,
-    });
+        const next_buffer = cli_renderer.getNextBuffer();
+        next_buffer.set(0, 0, .{
+            .char = 'A',
+            .fg = ansi.defaultColor(255, 255, 255, 255),
+            .bg = ansi.rgbaFromFloats(0.0, 0.0, 0.0, 1.0),
+            .attributes = 0,
+        });
+        next_buffer.set(1, 0, .{
+            .char = 'B',
+            .fg = ansi.indexedColor(6, 51, 179, 230),
+            .bg = ansi.rgbaFromFloats(0.0, 0.0, 0.0, 1.0),
+            .attributes = ansi.TextAttributes.BOLD | ansi.TextAttributes.INVERSE,
+        });
 
-    _ = test_cli_renderer.render(false);
+        _ = test_cli_renderer.render(false);
 
-    const output = test_cli_renderer.lastOutput();
-    try std.testing.expect(std.mem.find(u8, output, "\x1b[39m") != null);
-    try std.testing.expect(std.mem.find(u8, output, "\x1b[38;5;6m") != null);
+        const output = test_cli_renderer.lastOutput();
+        try std.testing.expect(std.mem.find(u8, output, "\x1b[39m") != null);
+        try std.testing.expectEqual(!disabled, std.mem.find(u8, output, "\x1b[38;5;6m") != null);
+        try std.testing.expectEqual(!disabled, std.mem.find(u8, output, "\x1b[48;2;0;0;0m") != null);
+        if (disabled) {
+            try std.testing.expect(std.mem.find(u8, output, "\x1b[49m") != null);
+            try std.testing.expect(std.mem.find(u8, output, "\x1b[38;2;") == null);
+            try std.testing.expect(std.mem.find(u8, output, "\x1b[1m") != null);
+            try std.testing.expect(std.mem.find(u8, output, "\x1b[7m") != null);
+        }
+    }
 }
 
 test "renderer - indexed snapshots fall back to rgb and explicit bg default resets without ansi256" {
