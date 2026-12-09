@@ -219,6 +219,7 @@ pub const TerminalInfo = struct {
 caps: Capabilities = .{},
 opts: Options = .{},
 host_env_map: ?std.process.Environ.Map = null,
+no_color: bool = false,
 remote: bool = false,
 multiplexer: Multiplexer = .none,
 osc52_support: Osc52Support = .unknown,
@@ -745,6 +746,8 @@ pub fn checkEnvironmentOverrides(self: *Terminal) void {
         self.remote = self.remote or isRemoteSessionEnv(env_map);
         self.caps.remote = self.remote;
     }
+
+    self.no_color = if (env_map.get("NO_COLOR")) |value| value.len != 0 else false;
 
     // Unlike the identity keys below, color depth describes the endpoint in every mode:
     // sshd takes TERM from the client's PTY request, and COLORTERM comes from the client or the session itself.
